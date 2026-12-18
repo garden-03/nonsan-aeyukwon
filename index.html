@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>사회복지법인 논산애육원</title>
+<meta name="description" content="충청남도 논산시 아동양육시설 논산애육원입니다. 시설 소개, 프로그램, 봉사 신청과 후원 안내를 확인하세요.">
+<link rel="stylesheet" href="style.css?v=16">
+</head>
+<body>
+<header><div class="bar">
+<a class="logo" href="#home"><span class="logo-mark"><img src="논산애육원_로고.png" alt="사회복지법인 논산애육원 홈"></span></a>
+<button id="mb" aria-label="메뉴" onclick="document.querySelector('nav').classList.toggle('on')">☰</button>
+<nav id="nav"></nav>
+</div></header>
+<main id="app"></main>
+<main id="admin-panel" class="admin-panel" hidden>
+<div class="admin-card box">
+<p class="admin-eyebrow">논산애육원</p>
+<h1>관리자 페이지</h1>
+<p class="sub">관리자 계정으로 로그인해 게시글과 신청 내역을 관리하세요.</p>
+<form id="admin-invite" hidden>
+<p>관리자 계정에 사용할 새 비밀번호를 설정해 주세요.</p>
+<label for="invite-password">새 비밀번호 (12자 이상)</label><input id="invite-password" type="password" minlength="12" autocomplete="new-password" required>
+<label for="invite-confirm">비밀번호 확인</label><input id="invite-confirm" type="password" minlength="12" autocomplete="new-password" required>
+<button id="invite-submit" class="btn s" type="submit">비밀번호 설정</button>
+</form>
+<form id="admin-login">
+<label for="admin-email">이메일</label><input id="admin-email" type="email" autocomplete="username" required>
+<label for="admin-password">비밀번호</label><input id="admin-password" type="password" autocomplete="current-password" required>
+<button id="admin-submit" class="btn s" type="submit">로그인</button>
+<button id="admin-github" class="btn s" type="button">GitHub로 로그인</button>
+<button id="admin-google" class="btn s" type="button">Google로 로그인</button>
+<button id="admin-signup-open" class="admin-text-button" type="button">관리자 가입 신청</button>
+</form>
+<form id="admin-signup" hidden>
+<p>이메일 인증 후 기존 관리자의 승인이 필요합니다.</p>
+<label for="signup-email">이메일</label><input id="signup-email" type="email" autocomplete="email" required>
+<label for="signup-password">비밀번호 (12자 이상)</label><input id="signup-password" type="password" minlength="12" autocomplete="new-password" required>
+<label for="signup-confirm">비밀번호 확인</label><input id="signup-confirm" type="password" minlength="12" autocomplete="new-password" required>
+<details class="intro-details">
+<summary>개인정보 이용 안내 보기</summary>
+<p>관리자 가입 및 승인을 위해 이메일이 미국 소재 Supabase에 저장되며, 승인 대기 중에는 관리자가 삭제할 때까지 보관됩니다.</p>
+</details>
+<label class="admin-consent"><input id="signup-consent" type="checkbox" required> 관리자 가입 및 승인 요청을 위한 개인정보 이용에 동의합니다. (필수)</label>
+<button id="signup-submit" class="btn s" type="submit">가입 신청</button>
+<button id="admin-signup-back" class="admin-text-button" type="button">로그인으로 돌아가기</button>
+</form>
+<p id="admin-status" role="status"></p>
+<div id="admin-actions" hidden>
+<p class="admin-help">관리할 항목을 선택하세요. 새로고침하면 다시 로그인해야 합니다.</p>
+<div class="admin-links">
+<a href="#notice">공지사항 관리 <span aria-hidden="true">→</span></a>
+<a href="#announce">시설공고 관리 <span aria-hidden="true">→</span></a>
+<a href="#gallery">갤러리 관리 <span aria-hidden="true">→</span></a>
+<a href="#volunteer">봉사 신청 관리 <span aria-hidden="true">→</span></a>
+<a href="#donate">후원 신청 관리 <span aria-hidden="true">→</span></a>
+<a href="#home">전체 사이트 메뉴로 이동 <span aria-hidden="true">→</span></a>
+</div>
+<button id="admin-logout" class="btn s" type="button" hidden>로그아웃</button>
+</div>
+<a class="admin-home-link" href="#home">사이트로 돌아가기</a>
+</div>
+</main>
+<footer>
+<b>사회복지법인 논산애육원</b><br>
+충청남도 논산시 득안대로 1363 (강산동 62-7) · 전화 041-735-5309 · 팩스 041-735-9030<br>
+© 사회복지법인 논산애육원 · 아동양육시설<br>
+<a class="admin-entry" href="#admin">관리자 페이지</a>
+</footer>
+<details class="guide" id="guide">
+<summary class="guide-toggle"><span class="guide-logo"><img src="논산애육원_로고.png" alt=""></span><span class="guide-toggle-label">챗봇</span></summary>
+<section class="guide-panel" id="guide-panel" aria-label="챗봇">
+<div class="guide-header">
+<span class="guide-logo"><img src="논산애육원_로고.png" alt=""></span>
+<div><h2>논산애육원 안내</h2><p>후원 · 봉사 · 위치 · 전화</p></div>
+</div>
+<div class="guide-body" id="guide-body">
+<div class="guide-message guide-message-bot">안녕하세요! 후원, 봉사, 위치, 전화번호에 대해 질문해 주세요.</div>
+<div class="guide-options">
+<button type="button" data-guide-question="후원 신청 방법">후원 안내</button>
+<button type="button" data-guide-question="봉사 신청 방법">봉사 신청</button>
+<button type="button" data-guide-question="주소 알려주세요">오시는 길</button>
+<button type="button" data-guide-question="전화번호 알려주세요">전화 문의</button>
+</div>
+<div class="guide-messages" id="guide-messages" role="log" aria-live="polite" aria-relevant="additions"></div>
+</div>
+<p class="guide-note" id="guide-help">정해진 주제만 안내합니다. 개인정보는 입력하지 말아 주세요.</p>
+<form class="guide-form" id="guide-form">
+<label class="guide-input-label" for="guide-input">질문 입력</label>
+<input id="guide-input" type="text" maxlength="200" placeholder="궁금한 내용을 입력해 주세요" autocomplete="off" aria-describedby="guide-help">
+<button type="submit">보내기</button>
+</form>
+</section>
+</details>
+<script src="script.js?v=11"></script>
+<script src="supabase-adapter.js?v=11"></script>
+<script src="script-extra.js?v=15"></script>
+<script src="guide-chat.js?v=3"></script>
+</body>
+</html>
