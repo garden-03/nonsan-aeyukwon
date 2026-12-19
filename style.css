@@ -209,3 +209,46 @@ a:focus-visible,button:focus-visible{outline:3px solid var(--ac);outline-offset:
 .board-table td:nth-child(2){overflow-wrap:anywhere}
 .board-table td:nth-child(3){white-space:nowrap}
 }
+
+
+/* 일반 회원 영역 (헤더 · 로그인 · 회원가입 · 마이페이지) */
+.auth-nav{display:flex;align-items:center;gap:6px;flex-shrink:0;font-size:13px;font-weight:600}
+.auth-nav a,.auth-nav button{display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:5px 12px;border:1px solid var(--bd);border-radius:999px;background:var(--sf);color:var(--tx);font:inherit;font-size:13px;font-weight:600;line-height:1.2;white-space:nowrap;cursor:pointer;transition:border-color .18s ease,color .18s ease,background-color .18s ease}
+.auth-nav a:hover,.auth-nav button:hover{border-color:var(--pr);color:var(--pr)}
+.auth-nav a.auth-signup{background:var(--pr);border-color:var(--pr);color:#fff}
+.auth-nav a.auth-signup:hover{color:#fff;filter:brightness(1.06)}
+@media(min-width:761px){#nav{margin-left:auto}}
+@media(max-width:760px){.bar{justify-content:flex-start}.auth-nav{order:2;margin-left:auto;gap:4px}.auth-nav a,.auth-nav button{min-height:30px;padding:4px 9px;font-size:12px}#mb{order:3;margin-left:6px}}
+.member-eyebrow{color:var(--pr);font-size:13px;font-weight:700;margin:0 0 4px}
+.member-panel{display:grid;gap:20px}
+.member-card{width:100%;max-width:520px}
+.member-lead{margin:0 0 16px;color:var(--mu);font-size:14px}
+.member-card form{margin-top:8px}
+.member-card form>.btn{width:100%;margin-top:8px}
+.member-divider{display:flex;align-items:center;gap:10px;margin:20px 0 12px;color:var(--mu);font-size:13px}
+.member-divider::before,.member-divider::after{content:"";flex:1;height:1px;background:var(--bd)}
+.member-social{width:100%;margin-top:8px;background:var(--sf);color:var(--tx);border:1px solid var(--bd)}
+.member-social:hover{border-color:var(--pr);color:var(--pr);background:var(--pr2)}
+.member-naver-note{margin:8px 0 0;text-align:center}
+.member-status{min-height:0;margin:12px 0 0;font-size:14px;color:var(--tx)}
+.member-status:not(:empty){background:var(--pr2);border-radius:8px;padding:10px 12px}
+.member-switch{margin:16px 0 0;font-size:14px;color:var(--mu);text-align:center}
+.member-switch a:not(.btn){color:var(--pr);font-weight:700;text-decoration:underline;text-underline-offset:3px}
+.member-switch .btn{margin:4px}
+.member-mypage{max-width:none}
+.member-mypage-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+.member-mypage-head .member-lead{margin:0;flex:1 1 220px}
+.member-actions{display:flex;gap:8px}
+.member-section{margin-top:28px}
+.member-section h2{font-size:20px;margin:0 0 12px}
+.member-section table{font-size:14px}
+.member-nickname-form{margin-top:8px}
+.member-nickname-row{display:flex;gap:8px;align-items:stretch}
+.member-nickname-row input{flex:1;min-width:0;margin:4px 0 0}
+.member-nickname-row .btn{flex:none;white-space:nowrap;margin-top:4px}
+.member-panel .note{margin:12px 0}
+/* 챗봇 헤더 버튼 */
+.guide-header-actions{margin-left:auto;display:flex;align-items:center;gap:4px;align-self:flex-start}
+.guide-header-btn{border:1px solid #ffffff55;background:#ffffff1a;color:var(--sf);font:inherit;font-size:12px;font-weight:700;border-radius:999px;padding:5px 9px;min-height:30px;cursor:pointer;line-height:1}
+.guide-header-btn:hover{background:#ffffff33}
+.guide-header-btn.guide-close{min-width:30px;padding:3px 8px;font-size:18px}

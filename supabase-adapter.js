@@ -4,9 +4,13 @@
 
   window.createSupabaseAdapter = function () {
     var token = null;
+    var tokenRole = null; // "member" | "admin" | null
+    var isAdminSession = false;
     var inviteToken = null;
     var listeners = {};
     var verifierKey = "nonsan-github-pkce";
+    var intentKey = "nonsan-auth-intent";
+    var signupIntentKey = "nonsan-signup-intent";
 
     async function request(path, options, message) {
       options = options || {};
@@ -14,7 +18,11 @@
       if (token) headers.Authorization = "Bearer " + token;
       Object.assign(headers, options.headers || {});
       var result = await fetch(base + path, Object.assign({}, options, { headers: headers }));
-      if (!result.ok) throw new Error(message || "서버 요청에 실패했습니다.");
+      if (!result.ok) {
+        var error = new Error(message || "서버 요청에 실패했습니다.");
+        error.status = result.status;
+        throw error;
+      }
       return result;
     }
 
@@ -35,16 +43,69 @@
       }
     }
 
+    async function fetchIsAdmin() {
+      var result = await request("/rest/v1/rpc/is_site_admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, "관리자 권한을 확인하지 못했습니다.");
+      return (await result.json()) === true;
+    }
+
     async function acceptSession(session) {
       if (!session || typeof session.access_token !== "string" || !session.access_token) throw new Error("로그인 응답이 올바르지 않습니다.");
       token = session.access_token;
+      tokenRole = null;
+      isAdminSession = false;
       try {
-        var result = await request("/rest/v1/rpc/is_site_admin", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" }, "관리자 권한을 확인하지 못했습니다.");
-        if (await result.json() !== true) throw new Error("관리자 권한이 없습니다.");
+        if (await fetchIsAdmin() !== true) throw new Error("관리자 권한이 없습니다.");
       } catch (error) {
         token = null;
+        tokenRole = null;
+        isAdminSession = false;
         throw error;
       }
+      tokenRole = "admin";
+      isAdminSession = true;
+    }
+
+    function jwtPayload(jwt) {
+      try {
+        var parts = String(jwt || "").split(".");
+        if (parts.length !== 3) return null;
+        var data = parts[1].replace(/-/g, "+").replace(/_/g, "/");
+        while (data.length % 4) data += "=";
+        var json = decodeURIComponent(atob(data).split("").map(function (c) {
+          return "%" + ("00" + c.charCodeAt(0).toString(16)).slice(-2);
+        }).join(""));
+        return JSON.parse(json);
+      } catch (error) {
+        return null;
+      }
+    }
+
+    async function getCurrentUserId() {
+      if (!token) return null;
+      var payload = jwtPayload(token);
+      if (payload && typeof payload.sub === "string" && payload.sub) return payload.sub;
+      try {
+        var result = await request("/auth/v1/user", {}, "회원 정보를 확인하지 못했습니다.");
+        var user = await result.json();
+        return user && typeof user.id === "string" ? user.id : null;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    async function acceptMemberSession(session) {
+      if (!session || typeof session.access_token !== "string" || !session.access_token) throw new Error("로그인 응답이 올바르지 않습니다.");
+      token = session.access_token;
+      tokenRole = "member";
+      isAdminSession = false;
+      try {
+        isAdminSession = (await fetchIsAdmin()) === true;
+      } catch (error) {
+        // 관리자 여부는 안내용일 뿐이므로 회원 로그인 자체는 유지합니다. (절대 관리자로 승격하지 않음)
+        isAdminSession = false;
+      }
+      var userId = await getCurrentUserId();
+      return { isAdmin: isAdminSession, userId: userId };
     }
 
     function collection(name) {
@@ -76,13 +137,37 @@
       };
     }
 
-    async function startSocialSignIn(provider) {
+    function readAuthIntent() {
+      try {
+        var value = window.sessionStorage.getItem(intentKey);
+        return value === "member" || value === "admin" ? value : null;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    function clearSignupIntent() {
+      try { window.localStorage.removeItem(signupIntentKey); } catch (error) {}
+    }
+
+    function consumeSignupIntent() {
+      try {
+        var value = window.localStorage.getItem(signupIntentKey);
+        window.localStorage.removeItem(signupIntentKey);
+        return value === "member" ? "member" : null;
+      } catch (error) {
+        return null;
+      }
+    }
+
+    async function startSocialSignIn(provider, intent) {
         var bytes = new Uint8Array(32);
         window.crypto.getRandomValues(bytes);
         var verifier = btoa(String.fromCharCode.apply(null, bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
         var hash = new Uint8Array(await window.crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
         var challenge = btoa(String.fromCharCode.apply(null, hash)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
         window.sessionStorage.setItem(verifierKey, verifier);
+        window.sessionStorage.setItem(intentKey, intent === "member" ? "member" : "admin");
         var params = new URLSearchParams({
           provider: provider,
           redirect_to: window.location.origin + window.location.pathname,
@@ -94,14 +179,55 @@
 
     async function finishSocialSignIn(code) {
         token = null;
-        var verifier = window.sessionStorage.getItem(verifierKey);
-        window.sessionStorage.removeItem(verifierKey);
+        tokenRole = null;
+        isAdminSession = false;
+        var verifier = null;
+        var intent = "admin";
+        try {
+          verifier = window.sessionStorage.getItem(verifierKey);
+          var storedIntent = window.sessionStorage.getItem(intentKey);
+          intent = storedIntent === "member" ? "member" : "admin";
+          window.sessionStorage.removeItem(verifierKey);
+          window.sessionStorage.removeItem(intentKey);
+        } catch (error) {
+          verifier = null;
+          intent = "admin";
+        }
         if (!verifier || typeof code !== "string" || !code) throw new Error("로그인을 다시 시작해 주세요.");
         var result = await request("/auth/v1/token?grant_type=pkce", {
           method: "POST", headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ auth_code: code, code_verifier: verifier }),
         }, "소셜 로그인에 실패했습니다. 다시 시도해 주세요.");
-        await acceptSession(await result.json());
+        var session = await result.json();
+        if (intent === "member") {
+          var member = await acceptMemberSession(session);
+          return { intent: "member", isAdmin: member.isAdmin, userId: member.userId };
+        }
+        await acceptSession(session);
+        return { intent: "admin", isAdmin: true, userId: await getCurrentUserId() };
+    }
+
+    async function fetchMetadataNickname() {
+      try {
+        var result = await request("/auth/v1/user", {}, "회원 정보를 확인하지 못했습니다.");
+        var user = await result.json();
+        var value = user && user.user_metadata ? user.user_metadata.nickname : null;
+        if (typeof value !== "string") return "";
+        value = value.trim();
+        return value.length >= 1 && value.length <= 30 ? value : "";
+      } catch (error) {
+        return "";
+      }
+    }
+
+    async function upsertProfile(uid, nickname) {
+      var result = await request("/rest/v1/member_profiles?on_conflict=user_id&select=user_id,nickname,updated_at", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Prefer: "resolution=merge-duplicates,return=representation" },
+        body: JSON.stringify({ user_id: uid, nickname: nickname }),
+      }, "닉네임을 저장하지 못했습니다.");
+      var rows = await result.json();
+      return Array.isArray(rows) && rows[0] ? rows[0] : null;
     }
 
     return {
@@ -115,12 +241,117 @@
         await refresh("community");
       },
       isSignedIn: function () { return !!token; },
-      startGitHubSignIn: function () { return startSocialSignIn("github"); },
-      startGoogleSignIn: function () { return startSocialSignIn("google"); },
+      isMemberSignedIn: function () { return !!token && tokenRole === "member"; },
+      isAdminSignedIn: function () { return !!token && tokenRole === "admin" && isAdminSession; },
+      getAuthState: function () { return { signedIn: !!token, role: tokenRole, isAdmin: tokenRole === "admin" ? isAdminSession : false }; },
+      getCurrentUserId: getCurrentUserId,
+      getAuthIntent: readAuthIntent,
+      clearAuthIntent: function () { try { window.sessionStorage.removeItem(intentKey); } catch (error) {} },
+      consumeSignupIntent: consumeSignupIntent,
+      startGitHubSignIn: function (intent) { return startSocialSignIn("github", intent); },
+      startGoogleSignIn: function (intent) { return startSocialSignIn("google", intent); },
+      startKakaoSignIn: function (intent) { return startSocialSignIn("kakao", intent); },
+      startMemberGitHubSignIn: function () { return startSocialSignIn("github", "member"); },
+      startMemberGoogleSignIn: function () { return startSocialSignIn("google", "member"); },
+      startMemberKakaoSignIn: function () { return startSocialSignIn("kakao", "member"); },
       finishSocialSignIn: finishSocialSignIn,
       finishGitHubSignIn: finishSocialSignIn,
-      cancelGitHubSignIn: function () { window.sessionStorage.removeItem(verifierKey); },
+      cancelGitHubSignIn: function () {
+        try {
+          window.sessionStorage.removeItem(verifierKey);
+          window.sessionStorage.removeItem(intentKey);
+        } catch (error) {}
+      },
+      // 일반 회원 인증 (관리자 권한 확인으로 튕기지 않음)
+      signInMember: async function (email, password) {
+        token = null;
+        tokenRole = null;
+        isAdminSession = false;
+        var result = await request("/auth/v1/token?grant_type=password", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email: email, password: password }),
+        }, "로그인하지 못했습니다. 이메일과 비밀번호를 확인해 주세요.");
+        return acceptMemberSession(await result.json());
+      },
+      signUpMember: async function (email, password, nickname) {
+        var value = String(nickname == null ? "" : nickname).trim();
+        if (value.length < 1 || value.length > 30) throw new Error("닉네임은 1자 이상 30자 이하로 입력해 주세요.");
+        var result = await request("/auth/v1/signup", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          // 관리자 가입 신청 트리거가 절대 반응하지 않도록 admin_request는 항상 false입니다.
+          body: JSON.stringify({ email: email, password: password, data: { nickname: value, admin_request: false } }),
+        }, "회원가입을 하지 못했습니다. 입력 정보와 연결 상태를 확인해 주세요.");
+        var data = null;
+        try { data = await result.json(); } catch (error) { data = null; }
+        if (data && typeof data.access_token === "string" && data.access_token) {
+          clearSignupIntent();
+          var member = await acceptMemberSession(data);
+          try {
+            var uid = await getCurrentUserId();
+            if (uid) await upsertProfile(uid, value);
+          } catch (error) {}
+          return { signedIn: true, needsEmailConfirmation: false, isAdmin: member.isAdmin, userId: member.userId, nickname: value };
+        }
+        try { window.localStorage.setItem(signupIntentKey, "member"); } catch (error) {}
+        return { signedIn: false, needsEmailConfirmation: true, isAdmin: false, userId: null, nickname: value };
+      },
+      getMyProfile: async function () {
+        var uid = await getCurrentUserId();
+        if (!uid) throw new Error("로그인이 필요합니다.");
+        var result = await request("/rest/v1/member_profiles?select=user_id,nickname,updated_at&user_id=eq." + encodeURIComponent(uid) + "&limit=1", {}, "닉네임 정보를 불러오지 못했습니다.");
+        var rows = await result.json();
+        if (Array.isArray(rows) && rows[0]) return rows[0];
+        // 이메일 인증 전에 가입한 경우: 가입 시 메타데이터에 저장된 닉네임으로 프로필을 생성합니다.
+        var nickname = await fetchMetadataNickname();
+        if (!nickname) return null;
+        try {
+          var saved = await upsertProfile(uid, nickname);
+          if (saved) return saved;
+        } catch (error) {}
+        return { user_id: uid, nickname: nickname, updated_at: null };
+      },
+      updateMyNickname: async function (nickname) {
+        var uid = await getCurrentUserId();
+        if (!uid) throw new Error("로그인이 필요합니다.");
+        var value = String(nickname == null ? "" : nickname).trim();
+        if (value.length < 1 || value.length > 30) throw new Error("닉네임은 1자 이상 30자 이하로 입력해 주세요.");
+        var saved = await upsertProfile(uid, value);
+        if (!saved) throw new Error("닉네임을 저장하지 못했습니다.");
+        return saved;
+      },
+      listMyPosts: async function () {
+        var uid = await getCurrentUserId();
+        if (!uid) throw new Error("로그인이 필요합니다.");
+        var result = await request("/rest/v1/site_posts?select=id,collection,b,t,w,d,c,ts&collection=eq.community&user_id=eq." + encodeURIComponent(uid) + "&order=ts.desc&limit=50", {}, "내 글을 불러오지 못했습니다.");
+        var rows = await result.json();
+        if (!Array.isArray(rows)) throw new Error("내 글 응답이 올바르지 않습니다.");
+        return rows;
+      },
+      listMyApplications: async function () {
+        var uid = await getCurrentUserId();
+        if (!uid) throw new Error("로그인이 필요합니다.");
+        // RLS가 본인(user_id = auth.uid()) 행만 반환하며, 클라이언트에서도 user_id 필터를 한 번 더 적용합니다.
+        var result = await request("/rest/v1/site_applications?select=id,created_at,kind,name,phone,category,people,preferred_date,message,status&user_id=eq." + encodeURIComponent(uid) + "&order=created_at.desc,id.desc&limit=50", {}, "신청 내역을 불러오지 못했습니다.");
+        var rows = await result.json();
+        if (!Array.isArray(rows)) throw new Error("신청 내역 응답이 올바르지 않습니다.");
+        return rows;
+      },
+      deleteMyPost: async function (id) {
+        var uid = await getCurrentUserId();
+        if (!uid) throw new Error("로그인이 필요합니다.");
+        if (typeof id !== "string" || !/^p[0-9]{13}$/.test(id)) throw new Error("삭제할 글을 찾지 못했습니다.");
+        var result = await request("/rest/v1/site_posts?collection=eq.community&id=eq." + encodeURIComponent(id) + "&user_id=eq." + encodeURIComponent(uid), {
+          method: "DELETE", headers: { Prefer: "return=representation" },
+        }, "글을 삭제하지 못했습니다.");
+        var rows = await result.json();
+        if (!Array.isArray(rows) || rows.length !== 1) throw new Error("삭제할 글을 찾지 못했거나 권한이 없습니다.");
+        try { if (listeners.community) await refresh("community"); } catch (error) {}
+      },
+      // 관리자 인증 (기존 보안 규칙 그대로: is_site_admin() 확인을 통과해야 함)
       signUpAdmin: async function (email, password) {
+        clearSignupIntent();
         var ready = await request("/rest/v1/rpc/admin_signup_ready", {
           method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
         }, "관리자 가입이 아직 준비되지 않았습니다.");
@@ -171,6 +402,8 @@
       },
       signIn: async function (email, password) {
         token = null;
+        tokenRole = null;
+        isAdminSession = false;
         var result = await request("/auth/v1/token?grant_type=password", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
@@ -183,6 +416,8 @@
           if (token) await request("/auth/v1/logout", { method: "POST" }, "서버 로그아웃에 실패했습니다.");
         } finally {
           token = null;
+          tokenRole = null;
+          isAdminSession = false;
         }
       },
       submitApplication: async function (data) {
