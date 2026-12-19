@@ -1,7 +1,7 @@
 const url = Deno.env.get("SUPABASE_URL");
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY");
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
-const allowedOrigins = (Deno.env.get("SITE_ORIGIN") || "null,http://localhost:3000").split(",");
+const allowedOrigins = (Deno.env.get("SITE_ORIGIN") || "http://localhost:3000").split(",").map((s) => s.trim()).filter(Boolean);
 const limit = 50 * 1024 * 1024;
 const formats = {
   "application/pdf": { bytes: [37, 80, 68, 70, 45], extension: "pdf" },
@@ -15,7 +15,8 @@ Deno.serve(async (req) => {
   const origin = req.headers.get("origin");
   if (origin && !allowedOrigins.includes(origin)) return new Response("Forbidden", { status: 403 });
   const cors = {
-    "Access-Control-Allow-Origin": origin || allowedOrigins[0],
+    // Requests without an Origin header are not browser CORS requests; echo the primary configured origin or leave empty.
+    "Access-Control-Allow-Origin": origin || allowedOrigins[0] || "",
     "Access-Control-Allow-Headers": "authorization, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     Vary: "Origin",
