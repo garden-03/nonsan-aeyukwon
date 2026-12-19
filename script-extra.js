@@ -1,6 +1,7 @@
 var COMM=["free","suggest","qna"],IMG=/\.(png|jpe?g|gif|webp)$/i,CUR="home",UID=null,DB=null,AS=null,ADMIN=false,SAVING=false,SUPABASE=null,GALLERY_FILTER="all",GALLERY_CATEGORIES=[["children","아이들"],["volunteer","봉사"],["support","후원"]],D={posts:[],community:[]};
 var POST_PAGES={},POST_PAGE_SIZE=10;
 function $(i){return document.getElementById(i)}
+function todayKST(){var p=new Intl.DateTimeFormat("en-CA",{timeZone:"Asia/Seoul",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date()),o={};p.forEach(function(x){o[x.type]=x.value});return o.year+"-"+o.month+"-"+o.day}
 function rowsFor(k){return D.posts.concat(D.community).filter(function(x){return x.b==k}).sort(function(a,b){return b.ts-a.ts})}
 function postPage(k,rows){var total=Math.ceil(rows.length/POST_PAGE_SIZE),page=Math.max(1,Math.min(POST_PAGES[k]||1,total||1));POST_PAGES[k]=page;return {rows:rows.slice((page-1)*POST_PAGE_SIZE,page*POST_PAGE_SIZE),page:page,total:total}}
 function postPagination(k,page){if(page.total<=1)return "";var start=Math.max(1,Math.min(page.page-2,page.total-4)),end=Math.min(page.total,start+4),h='<nav class="post-pagination" aria-label="게시글 페이지">';h+='<button type="button" data-post-page="'+(page.page-1)+'" aria-label="이전 페이지"'+(page.page===1?' disabled':'')+'>‹</button>';for(var i=start;i<=end;i++)h+='<button type="button" data-post-page="'+i+'" aria-label="'+i+'페이지"'+(i===page.page?' aria-current="page"':'')+'>'+i+'</button>';return h+'<button type="button" data-post-page="'+(page.page+1)+'" aria-label="다음 페이지"'+(page.page===page.total?' disabled':'')+'>›</button></nav>'}
@@ -22,7 +23,7 @@ if(t.length>120||w.length>60||c.length>10000){m.textContent="제목·작성자·
 var input=$("wf"),files=input?Array.from(input.files):[],allowed={"application/pdf":/\.pdf$/i,"image/png":/\.png$/i,"image/jpeg":/\.jpe?g$/i,"image/gif":/\.gif$/i,"image/webp":/\.webp$/i};
 if(files.length>10||files.some(function(f){return !allowed[f.type]||!allowed[f.type].test(f.name)||f.size<=0||f.size>50*1024*1024})){m.textContent="PDF 또는 이미지 파일을 최대 10개, 파일당 50MB 이하로 선택해 주세요.";return}
 if(ADMIN&&files.length&&!AS){m.textContent="파일 저장소가 연결되지 않았습니다.";return}
-var o={b:k,t:t,w:w,d:new Date().toISOString().slice(0,10),c:c,ts:Date.now()};
+var o={b:k,t:t,w:w,d:todayKST(),c:c,ts:Date.now()};
 if(k==="gallery"){o.category=$("wcat").value;if(!GALLERY_CATEGORIES.some(function(x){return x[0]===o.category})){m.textContent="사진 분류를 선택해 주세요.";return}}
 if(SAVING){m.textContent="등록 중입니다. 잠시 기다려 주세요.";return}SAVING=true;if(submit)submit.disabled=true;
 try{
@@ -60,10 +61,10 @@ try{await DB.collection(collection).doc(id).update(update);route(true);var statu
 catch(e){m.textContent="수정하지 못했습니다. 연결 상태와 권한을 확인한 후 다시 시도해 주세요."}
 finally{SAVING=false;if(button)button.disabled=false}
 }
-async function del(b,c,id){if(!ADMIN){if(b)b.textContent="운영자 권한이 필요합니다.";return}if(!DB||!b||!b.dataset||["posts","community","volunteer"].indexOf(c)<0||!id){if(b)b.textContent="삭제할 수 없습니다.";return}if(!b.dataset.s){b.dataset.s=1;b.textContent="한 번 더 눌러 삭제";return}b.disabled=true;b.textContent="삭제 중…";try{await DB.collection(c).doc(id).delete();route(true)}catch(e){b.disabled=false;b.dataset.s="";b.textContent="삭제 실패 - 다시 시도"}}
+async function del(b,c,id){if(!ADMIN){if(b)b.textContent="운영자 권한이 필요합니다.";return}if(!DB||!b||!b.dataset||["posts","community"].indexOf(c)<0||!id){if(b)b.textContent="삭제할 수 없습니다.";return}if(!b.dataset.s){b.dataset.s=1;b.textContent="한 번 더 눌러 삭제";return}b.disabled=true;b.textContent="삭제 중…";try{await DB.collection(c).doc(id).delete();route(true)}catch(e){b.disabled=false;b.dataset.s="";b.textContent="삭제 실패 - 다시 시도"}}
 function galleryCategory(category){return GALLERY_CATEGORIES.some(function(x){return x[0]===category})?category:"children"}
 function galleryCategoryName(category){var found=GALLERY_CATEGORIES.filter(function(x){return x[0]===galleryCategory(category)})[0];return found[1]}
-function grid(r){return '<div class="grid">'+r.map(function(x){var image=postAttachments(x).filter(function(f){return IMG.test(f.name||"")&&safeAttachmentUrl(f.url)})[0];return '<div class="card gallery-card">'+(image?'<img class="gallery-image" src="'+E(image.url)+'" alt="" loading="lazy">':'<div class="tile" style="background:var(--pr2)">'+(x.emoji||"📷")+'</div>')+'<span class="tag">'+galleryCategoryName(x.category)+'</span><h3>'+postButton(x,"gallery")+'</h3><p>'+E(x.d||"")+(postAttachments(x).length?' · 첨부 '+postAttachments(x).length:'')+'</p></div>'}).join("")+'</div>'}
+function grid(r){return '<div class="grid">'+r.map(function(x){var image=postAttachments(x).filter(function(f){return IMG.test(f.name||"")&&safeAttachmentUrl(f.url)})[0];return '<div class="card gallery-card">'+(image?'<img class="gallery-image" src="'+E(image.url)+'" alt="'+E(x.t)+'" loading="lazy">':'<div class="tile" style="background:var(--pr2)">'+(x.emoji||"📷")+'</div>')+'<span class="tag">'+galleryCategoryName(x.category)+'</span><h3>'+postButton(x,"gallery")+'</h3><p>'+E(x.d||"")+(postAttachments(x).length?' · 첨부 '+postAttachments(x).length:'')+'</p></div>'}).join("")+'</div>'}
 function postResults(k){var r=rowsFor(k),page=postPage(k,r);return '<div class="board-heading"><h2>게시글</h2><span>전체 '+r.length+'건</span></div>'+tbl(page.rows)+postPagination(k,page)}
 function postsSection(k){return '<section class="posts-section"><div id="post-results">'+postResults(k)+'</div>'+formHtml(k)+'</section>'}
 ["greeting","about","donate"].forEach(function(k){var o=V[k];V[k]=function(){return o()+postsSection(k)}});
